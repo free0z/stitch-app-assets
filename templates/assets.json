@@ -1,0 +1,14 @@
+{
+  "title": "My app assets",
+  "project": "",
+  "style": "Style: cute hand-drawn children's picture-book sticker illustration, thin warm brown outline, soft pastel colors with gentle shading, rounded friendly shapes. Each item drawn alone, centered, no scenery, no text.",
+  "raw_dir": "stitch",
+  "out_dir": "../src/assets/icons",
+  "size": 128,
+  "per_sheet": 6,
+  "parallel": 3,
+  "items": [
+    {"file": "feed", "desc": "a pet food bowl full of food", "names": ["먹이 주기"]},
+    {"file": "water", "desc": "a small pet water bottle with a blue water drop", "names": ["물 주기", "수분"]}
+  ]
+}

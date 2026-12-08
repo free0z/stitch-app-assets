@@ -71,6 +71,10 @@ python ~/.claude/skills/stitch-app-assets/scripts/assets.py selftest   # → sel
 ## 스크립트만 쓰기
 
 ```bash
+python scripts/pipeline.py all design/assets.json   # 에셋 표 하나로 만들기→짝 맞추기→오리기→manifest.json (틀: templates/assets.json)
+```
+
+```bash
 python scripts/stitch_fetch.py --prompt-file sheet.txt --out design/stitch/2026-12-08_A   # Stitch 로 만들고 받기(키 필요)
 ```
 

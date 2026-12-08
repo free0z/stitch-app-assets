@@ -125,6 +125,7 @@ def save_all(st, g, out):
         i = from_layout_html(st, g, out)
     if not i:
         print('따로 받은 그림이 없습니다 — _layout.png 를 assets.py cut 으로 자르세요')
+    return i
 
 
 def from_layout_html(st, g, out):

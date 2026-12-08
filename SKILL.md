@@ -34,6 +34,8 @@ description: 지금 만드는 앱에 들어갈 그림 에셋(앱 아이콘·메�
 
 사용자가 고르면 `asset-plan.md` 「화풍」에 이름·꼬리말·대표 색을 적는다.
 
+**앱에 이미 그림(캐릭터·삽화)이 있으면 후보를 내지 않고 그 화풍에 맞춘다** — 그림 몇 장을 보고 꼬리말을 그 특징(선 굵기·색·질감·테두리)으로 쓰고, 한 줄로 알린다. 새 아이콘이 기존 그림과 따로 놀면 오히려 나빠진다(2026-12-09 다른 선생님 앱 80개 아이콘에서 확인).
+
 ## 2. 그림이 필요한 자리 찾기 → 에셋 목록 제안
 
 코드에서 찾는다(사용자에게 묻지 않음):
@@ -66,22 +68,23 @@ description: 지금 만드는 앱에 들어갈 그림 에셋(앱 아이콘·메�
 
 ## 4. 만들기
 
-### API 길 (Stitch 키 있음)
+### API 길 (Stitch 키 있음) — `pipeline.py` 하나로
 
-에이전트에 Stitch MCP 도구가 실려 있든 없든 같은 스크립트로 한다(키는 환경변수 `STITCH_API_KEY`, 스크립트가 출력하지 않음):
+2절 에셋 표를 `design/assets.json` 으로 옮긴다(틀: `templates/assets.json` — `items` 마다 `file`·영어 `desc`·앱에서 쓰는 `names`). 그다음:
 
 ```
-python <이 스킬>/scripts/stitch_fetch.py --prompt-file <시트A.txt> --out design/stitch/<날짜>_A [--project <id>]
+python <이 스킬>/scripts/pipeline.py plan  design/assets.json   # 시트 나누기·프롬프트 확인(만들지 않음)
+python <이 스킬>/scripts/pipeline.py all   design/assets.json   # 만들기 → 짝 맞추기 → 오리기 → manifest.json
 ```
 
-- 처음엔 프로젝트를 만들고 id 를 출력한다 → `asset-plan.md` 「설정」에 적고 다음부터 `--project`.
-- 받는 것: `01_<제목>.png …`(그림마다 하나, IMAGE), `_layout.png`(배치 화면), `_response.json`(원본 답). 생성은 1~3분.
-- **받은 그림을 눈으로 본다** — 화풍·개수·자홍 바탕. IMAGE 가 없으면 `_layout.png` 를 `assets.py cut` 으로 자른다.
+- `make`: 시트를 **동시에 3장씩**(`parallel`, Stitch 가 실제로 잘 받는 수) 만들고 `raw_dir/sheetNN/` 에 받는다. 받은 시트는 `_state.json` 에 ok — 다시 돌리면 **실패한 시트만** 다시 만든다(이어 하기). 처음엔 Stitch 프로젝트를 만들어 `assets.json` 에 적는다.
+- `match`: 받은 그림과 항목을 짝짓는다(Stitch 는 순서를 바꿔 보내기도 함 → 그림 제목 낱말로, 제목이 없으면 요청 순서로). **`raw_dir/review.png` 를 반드시 눈으로 본다** — 그림 밑 이름이 맞는지. 틀리면 `_match.json` 을 고치고 `cut`.
+- `cut`: 바탕을 빼고 `out_dir` 에 `<file>.webp`(`size`)와 **`manifest.json`({앱 이름: 그림 경로})**. 코드는 이름으로 manifest 를 찾아 그림을, 없으면 원래 이모지를 그대로 쓰게 붙인다 — 실패한 시트가 있어도 앱이 깨지지 않는다.
+- 한 장씩 손으로 할 때는 `stitch_fetch.py --prompt-file … --out …` 와 `assets.py cut …` 를 따로 써도 된다.
 - 에이전트에 Stitch MCP 도구가 실려 있으면 도구로 해도 된다: `generate_screen_from_text` → 답의 `outputComponents[].design.screens[]` 에서 `screenType: IMAGE` 인 것의 `screenshot.name` 을 `download_file` → base64 `image` 를 PNG 로. `downloadUrl` 을 curl 로 직접 받지 않는다(인증 JSON 이 온다).
-- **시트가 여러 장이면 동시에 돌린다**(장당 1~3분 — 줄 세우면 9장에 20분, 동시에 하면 2분 안팎).
-- **순서는 믿지 않는다.** IMAGE 는 요청한 번호와 다른 순서로 올 수 있다 → 파일 이름(그림 제목)과 눈으로 맞춘다. 동시에 돌리면 답에 IMAGE 가 빠질 때가 있는데, 스크립트가 배치 화면 HTML 의 `<img alt>`(요청한 순서)에서 대신 받는다.
-- 짧은 시간에 많이 만들면 그림이 안 만들어지고(배치 화면에 빈칸) 그림 주소가 로그인 페이지로 간다 — 스크립트가 걸러 「받기 실패」를 알린다. 그 시트는 **시간을 두고** 다시(바로 재시도하지 않는다). 그동안 그 자리는 원래 이모지로 둔다(그림이 없으면 이모지가 나오게 붙인다).
-- 거절(`permission`)이 나면 프롬프트가 「화면」이 아닌 것 — 3절 꼴로 고쳐 한 번 더. 막 만든 프로젝트에 바로 요청해도 거절될 때가 있어 스크립트가 몇 초 기다린다.
+- **순서는 믿지 않는다.** 동시에 돌리면 답에 IMAGE 가 빠질 때가 있는데, 스크립트가 배치 화면 HTML 의 `<img alt>`(요청한 순서)에서 대신 받는다.
+- 짧은 시간에 많이 만들면 그림이 안 만들어지고(배치 화면에 빈칸) 그림 주소가 로그인 페이지로 간다 — 스크립트가 걸러 실패로 남긴다. 그 시트는 **시간을 두고** 다시(바로 재시도하지 않는다).
+- 거절(`permission`)이 나면 프롬프트가 「화면」이 아닌 것 — 3절 꼴로(`pipeline.py` 는 늘 그 꼴로 쓴다).
 
 ### 손 길 (API 없음 — 여기까지는 늘 해 준다)
 
