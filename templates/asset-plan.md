@@ -26,9 +26,9 @@
 ## 시트
 ### A — <무엇> (N개, 투명)
 ```
-Generate ONE image only, no app UI, no frame: a sheet of N separate illustrations in one row, evenly spaced, same size. 1) … 2) … Background everywhere outside the illustrations: solid flat magenta (#FF00FF) so it can be cut out. No text, no letters, no numbers, no logos. <공통 꼬리말>
+An icon gallery screen showing N large illustrated icons in one row on a solid flat magenta (#FF00FF) background: 1) … 2) … No text. <공통 꼬리말>
 ```
-받은 파일: `design/stitch/<날짜>_A.png` → `assets.py cut … <이름1>,<이름2> --size …`
+받기: `stitch_fetch.py --prompt-file A.txt --out design/stitch/<날짜>_A` → 그림마다 `assets.py cut 01_….png <앱 그림 폴더> <이름> --size …`
 
 ## 기록
 | 날짜 | 한 일 |

@@ -54,25 +54,31 @@ description: 지금 만드는 앱에 들어갈 그림 에셋(앱 아이콘·메�
 
 ## 3. 프롬프트 쓰기
 
-`asset-plan.md` 「시트」에 시트마다 프롬프트를 적는다. 영어로, 아래 꼴:
+`asset-plan.md` 「시트」에 시트마다 프롬프트를 적는다. 영어로. **Stitch 는 화면(UI) 도구라 「앱 화면 말고 그림만」이라고 하면 `The caller does not have permission` 으로 거절한다 — 늘 「갤러리 화면」으로 부탁한다**(2026-12 확인):
 
-- **아이콘·스티커 시트(투명으로 쓸 것)**:
-  `Generate ONE image only, no app UI, no frame: a sheet of N separate illustrations in one row, evenly spaced, same size, each centered on its own area. 1) … 2) … 3) … Background everywhere outside the illustrations: solid flat magenta (#FF00FF) so it can be cut out. No text, no letters, no numbers, no logos.` + 공통 꼬리말
-- **칸 모양 그대로 쓸 아이콘(앱 타일)**: 위와 같되 `each inside its own rounded-square cream tile` 를 더하고 자르기에서 `--keep-tile`.
-- **캐릭터**: 한 장에 한 명(전신, 정면 또는 3/4), 자홍 바탕.
-- **배경·장면**: `16:9 landscape illustration, no text, no UI` + 꼬리말. 자홍 없음.
+- **아이콘·스티커·캐릭터(투명으로 쓸 것)**:
+  `An icon gallery screen showing N large illustrated icons in one row on a solid flat magenta (#FF00FF) background: 1) … 2) … 3) … No text.` + 공통 꼬리말
+  → Stitch 는 그림마다 **따로 1024×1024 그림(IMAGE)** 을 만들고, 그것을 늘어놓은 화면(DESIGN)을 하나 더 준다. 그림 하나씩 받으니 시트를 자를 일이 거의 없다.
+- **칸 모양 그대로 쓸 아이콘(앱 타일)**: `each inside its own rounded-square cream tile` 를 더하고 자르기에서 `--keep-tile`.
+- **배경·장면**: `A full-screen illustration screen: 16:9 landscape illustration of …, no text, no UI elements.` + 꼬리말. 자홍 없음.
 
-규칙: 자홍(#FF00FF)은 그림 안 색으로 쓰지 않는다(분홍·보라 물건은 `deep purple`·`soft pink` 로 바꿔 말함 — 자르기가 먹어 버린다). 글자·숫자·로고·실존 브랜드·남의 캐릭터 금지.
+규칙: 자홍(#FF00FF)은 그림 안 색으로 쓰지 않는다(분홍·보라 물건은 `deep purple`·`soft pink` 로 — 자르기가 먹어 버린다). 글자·숫자·로고·실존 브랜드·남의 캐릭터 금지.
 
 ## 4. 만들기
 
-### API 길 (Stitch MCP 연결됨)
+### API 길 (Stitch 키 있음)
 
-1. 도구 이름으로 판을 안다: `create_project`·`generate_screen_from_text`·`get_screen`·`download_file` 이 있으면 V1, `project_list`·`conversation_send_message`·`canvas_list`·`file_get` 이 있으면 V2.
-2. 프로젝트 하나(이름 `<앱 이름> assets`)를 만들거나 `asset-plan.md` 에 적힌 것을 쓴다.
-3. 시트마다 생성: V1 `generate_screen_from_text`(`prompt` = 3절 프롬프트, `deviceType` 은 시트가 가로면 `DESKTOP`) / V2 `conversation_send_message`(`text`).
-4. 받기: V1 `get_screen`(`name: projects/{p}/screens/{s}`) → `screenshot.name` 을 `download_file` 로 → base64 `image` 를 PNG 로 저장. V2 `canvas_list` → `file_get`. **`downloadUrl` 을 curl 로 직접 받지 않는다**(인증이 붙은 JSON 이 온다).
-5. 저장: `<원본 폴더>/<날짜>_<시트>.png`. **받은 PNG 를 반드시 눈으로 본다.** Stitch 는 화면(UI) 도구라 그림 둘레에 앱 테두리·버튼·글자가 붙어 나올 때가 있다 → 그 부분만 잘라 내거나(`assets.py` 는 자홍이 아닌 덩어리를 모두 칸으로 센다), 프롬프트 앞에 `Full-bleed single image, nothing else on the canvas` 를 더해 한 번 더. 두 번 실패하면 손 길로 넘기고 그 사실을 알린다.
+에이전트에 Stitch MCP 도구가 실려 있든 없든 같은 스크립트로 한다(키는 환경변수 `STITCH_API_KEY`, 스크립트가 출력하지 않음):
+
+```
+python <이 스킬>/scripts/stitch_fetch.py --prompt-file <시트A.txt> --out design/stitch/<날짜>_A [--project <id>]
+```
+
+- 처음엔 프로젝트를 만들고 id 를 출력한다 → `asset-plan.md` 「설정」에 적고 다음부터 `--project`.
+- 받는 것: `01_<제목>.png …`(그림마다 하나, IMAGE), `_layout.png`(배치 화면), `_response.json`(원본 답). 생성은 1~3분.
+- **받은 그림을 눈으로 본다** — 화풍·개수·자홍 바탕. IMAGE 가 없으면 `_layout.png` 를 `assets.py cut` 으로 자른다.
+- 에이전트에 Stitch MCP 도구가 실려 있으면 도구로 해도 된다: `generate_screen_from_text` → 답의 `outputComponents[].design.screens[]` 에서 `screenType: IMAGE` 인 것의 `screenshot.name` 을 `download_file` → base64 `image` 를 PNG 로. `downloadUrl` 을 curl 로 직접 받지 않는다(인증 JSON 이 온다).
+- 거절(`permission`)이 나면 프롬프트가 「화면」이 아닌 것 — 3절 꼴로 고쳐 한 번 더. 막 만든 프로젝트에 바로 요청해도 거절될 때가 있어 스크립트가 몇 초 기다린다.
 
 ### 손 길 (API 없음 — 여기까지는 늘 해 준다)
 
@@ -91,6 +97,7 @@ python <이 스킬>/scripts/assets.py cut   <시트.png> <앱 그림 폴더> ico
 python <이 스킬>/scripts/assets.py shrink <배경.png> <앱 그림 폴더>/bg-home.webp --max 1440
 ```
 
+- 그림 하나짜리(IMAGE)도 같은 `cut` 으로 — 이름 하나만 준다: `assets.py cut design/stitch/…/01_….png src/assets icon-home --size 128`. 자홍 바탕에 진 그림자는 반투명 검은 그림자로 바뀐다.
 - 칸 순서는 위→아래, 왼→오. 개수가 안 맞으면 경고가 나온다 — 받은 그림을 보고 이름 순서를 맞춘다(`-` = 건너뜀).
 - **크기**: 화면 크기의 2배(레티나). 48px 아이콘 → `--size 96`, 카드 그림 → 256~320, 배경 → `--max 1440`. 앱 아이콘·파비콘은 플랫폼이 정한 크기(512·192·32 …)를 PNG 로 따로 만든다.
 - 형식은 WebP(투명 유지). 원본 PNG 는 원본 폴더에만 두고 앱 폴더에 넣지 않는다.

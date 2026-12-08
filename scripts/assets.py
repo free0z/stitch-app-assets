@@ -30,6 +30,14 @@ def is_pinkish(p):
     return r > 200 and b > 170 and g < min(r, b) - 35
 
 
+def shadow_alpha(p):
+    """자홍 바탕에 진 그림자(어두운 자홍) → 반투명 검정의 알파. 그림자가 아니면 None"""
+    r, g, b = p[:3]
+    if min(r, b) - g > 70 and abs(r - b) < 70:
+        return max(0, min(200, int((235 - max(r, b)) * 1.6)))
+    return None
+
+
 def find_boxes(im, min_px=40, step=4):
     """자홍이 아닌 픽셀의 줄 띠 → 띠마다 칸 띠. 위→아래, 왼→오 순서."""
     w, h = im.size
@@ -75,6 +83,10 @@ def cut(src, outdir, names, size=256, keep_tile=False, fill='F1ECE2', quality=88
                 p = px[x, y]
                 if is_mag(p) or is_pinkish(p):
                     px[x, y] = bg if keep_tile else (0, 0, 0, 0)
+                elif not keep_tile:
+                    a = shadow_alpha(p)
+                    if a is not None:
+                        px[x, y] = (0, 0, 0, a)  # 자홍 그림자 → 검은 반투명 그림자
         if not keep_tile and t.getbbox():
             t = t.crop(t.getbbox())  # 투명 여백 걷기
         side = max(t.size)
@@ -119,6 +131,7 @@ def selftest():
     assert len(made) == 2
     shrink(p, os.path.join(tmp, 's.webp'), max_side=300)
     assert Image.open(os.path.join(tmp, 's.webp')).size == (300, 107)
+    assert shadow_alpha((150, 10, 150)) > 100 and shadow_alpha((245, 220, 225)) is None and shadow_alpha((240, 170, 170)) is None
     print('selftest ok')
 
 

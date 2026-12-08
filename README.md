@@ -13,6 +13,8 @@
 
 Claude Code · Codex · Gemini 에서 씁니다. 무료(MIT).
 
+![Stitch 가 만든 그림(위) → 자홍을 빼고 그림자를 살려 오린 결과(아래, 밝은·어두운 바탕)](docs/example.webp)
+
 ---
 
 ```
@@ -66,9 +68,13 @@ python ~/.claude/skills/stitch-app-assets/scripts/assets.py selftest   # → sel
 
 결정은 프로젝트의 `design/asset-plan.md` 한 파일에 쌓입니다(화풍·공통 꼬리말·에셋 표·시트 프롬프트). 다음에 그림을 더할 때 같은 화풍으로 이어집니다.
 
-## 자르기 스크립트만 쓰기
+## 스크립트만 쓰기
 
-Stitch 가 아닌 다른 그림 AI 로 만든 시트에도 됩니다 — 바탕만 자홍(#FF00FF)이면.
+```bash
+python scripts/stitch_fetch.py --prompt-file sheet.txt --out design/stitch/2026-12-08_A   # Stitch 로 만들고 받기(키 필요)
+```
+
+자르기는 Stitch 가 아닌 다른 그림 AI 로 만든 시트에도 됩니다 — 바탕만 자홍(#FF00FF)이면.
 
 ```bash
 python scripts/assets.py cut sheet.png src/assets icon-home,icon-search,-,icon-gear --size 128
@@ -82,7 +88,8 @@ python scripts/assets.py shrink hero.png public/hero.webp --max 1440
 
 ## 알아 둘 것
 
-- Stitch 는 화면 디자인 도구라 가끔 그림 둘레에 앱 테두리·글자가 붙어 나옵니다. 스킬이 받은 그림을 눈으로 보고 다시 만들거나 손 길로 넘깁니다.
+- Stitch 는 화면 디자인 도구라, 「앱 화면 말고 그림만」이라고 하면 거절합니다(`The caller does not have permission`). 그래서 스킬은 늘 「아이콘 갤러리 화면」으로 부탁합니다. 그러면 Stitch 가 그림마다 따로 1024px 그림을 만들어 줍니다.
+- MCP 도구가 에이전트에 안 실려 있어도 `scripts/stitch_fetch.py` 가 같은 서버에 직접 요청해 그림을 받습니다.
 - 생성물 이용 조건은 Google 약관을 따릅니다. AI 로 만든 그림이라는 사실은 밝히기를 권합니다.
 - 남의 캐릭터·브랜드 화풍을 흉내 내는 프롬프트는 쓰지 않습니다.
 
