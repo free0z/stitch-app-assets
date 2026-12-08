@@ -2,8 +2,8 @@
 """에셋 표 한 파일(assets.json)로 Stitch 생성 → 받기 → 이름 맞추기 → 오리기 → 붙일 목록(manifest)까지.
 
   python pipeline.py plan  design/assets.json      시트로 나누고 프롬프트를 보여 줌(만들지 않음)
-  python pipeline.py make  design/assets.json      시트를 Stitch 로 만들고 받음(이미 받은 시트는 건너뜀 — 이어 하기)
-  python pipeline.py match design/assets.json      받은 그림 ↔ 항목 짝 + 눈으로 볼 review.png
+  python pipeline.py make  design/assets.json      아직 없는 그림만 시트로 묶어 Stitch 로 만들고 받음(다시 돌리면 빠진 것만)
+  python pipeline.py match design/assets.json      받은 그림(raw_dir/items) + 눈으로 볼 review.png
   python pipeline.py cut   design/assets.json      짝대로 오려 out_dir 에 WebP, manifest.json(이름 → 파일) 작성
   python pipeline.py all   design/assets.json      make → match → cut
   python pipeline.py selftest                       Stitch 없이 match·cut 시험
@@ -20,7 +20,9 @@ assets.json 꼴:
 }
 - names = 앱 코드에서 이 그림을 쓸 이름들(같은 그림을 여러 이름이 같이 씀). manifest.json 이 {이름: 파일 경로}.
 - Stitch 는 한 번에 시트 3장 안팎까지 동시에 잘 만든다(사용자 경험, 2026-12-09). 짧은 시간에 너무 많이 만들면
-  그림이 안 나오는 시트가 생긴다 → 상태 파일에 failed 로 남고, 시간을 두고 make 를 다시 돌리면 그 시트만 다시 만든다.
+  그림이 안 나온다(Stitch 는 오류 없이 「만들었다」고 답하고 배치 화면에 깨진 그림만 남김). 받은 그림은 바로
+  raw_dir/items/<file>.png 로 모이고 덮어쓰지 않으니, 시간을 두고 make 를 다시 돌리면 빠진 것만 만든다.
+- 시도마다 raw_dir/tries/<시각>_sheetNN/ 에 응답 원본, raw_dir/_log.jsonl 에 한 줄(시각·요청·받음·걸린 초).
 """
 import glob
 import json
@@ -32,7 +34,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-STOP = set('a an the of with and for small single cute pastel in on icon soft clay style hand drawn sticker few one'.split())
+STOP = set('a an the of with and for small single cute pastel in on icon soft clay style hand drawn sticker few one image'.split())
 
 
 def words(t):
@@ -46,13 +48,20 @@ def load(path):
         cfg[k] = os.path.normpath(os.path.join(base, cfg[k]))
     cfg.setdefault('size', 128); cfg.setdefault('per_sheet', 6); cfg.setdefault('parallel', 3)
     cfg['_path'] = path
-    cfg['_state'] = os.path.join(cfg['raw_dir'], '_state.json')
     return cfg
 
 
-def sheets(cfg):
-    it, n = cfg['items'], cfg['per_sheet']
+def sheets(cfg, items=None):
+    it, n = cfg['items'] if items is None else items, cfg['per_sheet']
     return {f'sheet{k // n + 1:02d}': it[k:k + n] for k in range(0, len(it), n)}
+
+
+def item_path(cfg, x):
+    return os.path.join(cfg['raw_dir'], 'items', x['file'] + '.png')
+
+
+def missing(cfg):
+    return [x for x in cfg['items'] if not os.path.exists(item_path(cfg, x))]
 
 
 def prompt(cfg, items):
@@ -61,17 +70,52 @@ def prompt(cfg, items):
             f'background: {body} No text. {cfg.get("style", "")}').strip()
 
 
-def state(cfg):
-    return json.load(open(cfg['_state'], encoding='utf-8')) if os.path.exists(cfg['_state']) else {}
-
-
-def save_state(cfg, st):
+def log_try(cfg, rec):
+    """시도마다 한 줄(시각·요청 수·받은 수·오류) — Stitch 한도를 재는 자료"""
     os.makedirs(cfg['raw_dir'], exist_ok=True)
-    json.dump(st, open(cfg['_state'], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    with open(os.path.join(cfg['raw_dir'], '_log.jsonl'), 'a', encoding='utf-8') as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+
+
+def pair(items, folder):
+    """한 시도 폴더의 받은 그림 ↔ 항목. Stitch 는 순서를 바꿔 보낼 때가 있어 설명 낱말로 맞춘다."""
+    fs = sorted(glob.glob(os.path.join(folder, '0*.png')))
+    if not fs:
+        return {}
+    titles = [os.path.basename(f)[3:-4].replace('-', ' ') for f in fs]
+    r = os.path.join(folder, '_response.json')
+    if os.path.exists(r):
+        g = json.load(open(r, encoding='utf-8'))
+        full = [s.get('title', '') for oc in g.get('outputComponents', []) for s in (oc.get('design') or {}).get('screens', []) if s.get('screenType') == 'IMAGE']
+        if len(full) == len(fs):
+            titles = full
+    if all(not words(t) for t in titles):  # 설명 없음 = 요청한 순서
+        return {x['file']: fs[k] for k, x in enumerate(items[:len(fs)])}
+    out, used = {}, set()
+    for x in items:
+        best = max(((len(words(x['desc']) & words(t)), j) for j, t in enumerate(titles) if j not in used), default=(0, None))
+        if best[1] is not None and best[0] > 0:
+            used.add(best[1]); out[x['file']] = fs[best[1]]
+    return out
+
+
+def collect(cfg, items, folder):
+    """시도 폴더에서 받은 그림을 items/<file>.png 로 — 이미 있는 그림은 덮지 않는다(지난번 성공을 지키려고)."""
+    import shutil
+    got = 0
+    for x in items:
+        src = pair(items, folder).get(x['file'])
+        dst = item_path(cfg, x)
+        if src and not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst); got += 1
+    return got
 
 
 def cmd_plan(cfg):
-    for name, items in sheets(cfg).items():
+    todo = missing(cfg)
+    print(f'아직 없는 그림 {len(todo)}/{len(cfg["items"])}개\n')
+    for name, items in sheets(cfg, todo).items():
         print(f'== {name} ({len(items)}개)\n{prompt(cfg, items)}\n')
 
 
@@ -84,63 +128,40 @@ def cmd_make(cfg):
         json.dump(raw, open(cfg['_path'], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         print('Stitch 프로젝트', cfg['project'], '(assets.json 에 적음)')
         time.sleep(5)  # 막 만든 프로젝트에 바로 요청하면 거절될 때가 있음
-    stt = state(cfg)
-    todo = [(n, it) for n, it in sheets(cfg).items() if stt.get(n, {}).get('status') != 'ok']
-    print(f'만들 시트 {len(todo)}장 (동시에 {cfg["parallel"]}장씩)')
-    lock, gate = threading.Lock(), threading.Semaphore(cfg['parallel'])
+    todo = sheets(cfg, missing(cfg))
+    stamp = time.strftime('%Y-%m-%d_%H%M')
+    print(f'아직 없는 그림 {sum(map(len, todo.values()))}개 → 시트 {len(todo)}장 (동시에 {cfg["parallel"]}장씩)')
+    gate = threading.Semaphore(cfg['parallel'])
 
     def run(name, items):
         with gate:
-            out = os.path.join(cfg['raw_dir'], name)
+            out = os.path.join(cfg['raw_dir'], 'tries', f'{stamp}_{name}')  # 시도마다 새 폴더(지난 결과를 지우지 않음)
             os.makedirs(out, exist_ok=True)
-            got, err = 0, ''
+            got, err, t0 = 0, '', time.time()
             try:
                 s = sf.Stitch()
                 g = s.call('generate_screen_from_text', {'projectId': cfg['project'], 'prompt': prompt(cfg, items), 'deviceType': 'DESKTOP'})
                 json.dump(g, open(os.path.join(out, '_response.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-                for f in glob.glob(os.path.join(out, '0*.png')):
-                    os.remove(f)  # 지난번 실패한 받기 찌꺼기(이 스크립트가 만든 것)
-                got = sf.save_all(s, g, out)
+                sf.save_all(s, g, out)
+                got = collect(cfg, items, out)
             except Exception as e:  # 시트 하나가 실패해도 나머지는 계속
                 err = str(e)[:200]
-            ok = got >= len(items)
-            with lock:
-                stt[name] = {'status': 'ok' if ok else 'failed', 'got': got, 'want': len(items), 'error': err, 'at': time.strftime('%Y-%m-%d %H:%M')}
-                save_state(cfg, stt)
-            print(f'[{name}] {"ok" if ok else "실패"} {got}/{len(items)} {err}')
+            log_try(cfg, {'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'sheet': os.path.basename(out), 'want': len(items),
+                          'got': got, 'sec': round(time.time() - t0), 'parallel': cfg['parallel'], 'error': err})
+            print(f'[{name}] {got}/{len(items)} {err}')
 
-    ts = [threading.Thread(target=run, args=t) for t in todo]
+    ts = [threading.Thread(target=run, args=t) for t in todo.items()]
     for t in ts: t.start()
     for t in ts: t.join()
-    bad = [n for n, v in stt.items() if v['status'] != 'ok']
-    if bad:
-        print('실패한 시트:', ', '.join(bad), '— 시간을 두고 make 를 다시 돌리면 이 시트만 다시 만든다. 그동안 그 자리는 원래 그림/이모지로 둔다.')
+    left = missing(cfg)
+    if left:
+        print(f'아직 없음 {len(left)}개:', ', '.join(x['file'] for x in left),
+              '— Stitch 가 그림을 못 만들면(배치 화면에 깨진 그림) 오류 없이 「만들었다」고 답한다. 한도로 보이니 시간을 두고 make 를 다시 — 없는 것만 만든다. 그동안 그 자리는 원래 그림/이모지.')
 
 
 def cmd_match(cfg):
     from PIL import Image, ImageDraw
-    pairs = {}
-    for name, items in sheets(cfg).items():
-        d = os.path.join(cfg['raw_dir'], name)
-        fs = sorted(glob.glob(os.path.join(d, '0*.png')))
-        if not fs:
-            continue
-        titles = [os.path.basename(f)[3:-4].replace('-', ' ') for f in fs]
-        r = os.path.join(d, '_response.json')
-        if os.path.exists(r):
-            g = json.load(open(r, encoding='utf-8'))
-            full = [s.get('title', '') for oc in g.get('outputComponents', []) for s in (oc.get('design') or {}).get('screens', []) if s.get('screenType') == 'IMAGE']
-            if len(full) == len(fs):
-                titles = full
-        if all(not words(t) for t in titles):  # 설명 없음 = 요청한 순서(배치 화면 HTML 에서 받은 것)
-            for k, x in enumerate(items[:len(fs)]):
-                pairs[x['file']] = fs[k]
-            continue
-        used = set()
-        for x in items:  # 설명 낱말이 가장 많이 겹치는 그림(Stitch 는 순서를 바꿔 보낼 때가 있음)
-            best = max(((len(words(x['desc']) & words(t)), j) for j, t in enumerate(titles) if j not in used), default=(0, None))
-            if best[1] is not None:
-                used.add(best[1]); pairs[x['file']] = fs[best[1]]
+    pairs = {x['file']: item_path(cfg, x) for x in cfg['items'] if os.path.exists(item_path(cfg, x))}
     json.dump(pairs, open(os.path.join(cfg['raw_dir'], '_match.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     # 눈으로 확인할 표: 그림 + 붙일 이름
     items = [x for x in cfg['items'] if x['file'] in pairs]
@@ -194,14 +215,20 @@ def selftest():
 
     def fake(path, color):
         im = Image.new('RGB', (200, 200), (245, 10, 240)); ImageDraw.Draw(im).ellipse((50, 50, 150, 150), fill=color); im.save(path)
-    d1 = os.path.join(cfg['raw_dir'], 'sheet01'); os.makedirs(d1)
-    fake(os.path.join(d1, '01_a-big-white-bone.png'), (240, 240, 230))   # 순서가 바뀌어 옴: 뼈가 먼저
-    fake(os.path.join(d1, '02_a-shiny-red-apple.png'), (220, 30, 30))
-    d2 = os.path.join(cfg['raw_dir'], 'sheet02'); os.makedirs(d2)
-    fake(os.path.join(d2, '01_image.png'), (120, 160, 220))              # 설명 없음 → 순서대로
+    assert len(missing(cfg)) == 3
+    d1 = os.path.join(cfg['raw_dir'], 'tries', 't1'); os.makedirs(d1)
+    fake(os.path.join(d1, '01_a-big-white-bone.png'), (240, 240, 230))   # 순서가 바뀌어 옴: 뼈가 먼저, 사과는 실패
+    assert collect(cfg, items[:2], d1) == 1 and [x['file'] for x in missing(cfg)] == ['apple', 'yarn']
+    d2 = os.path.join(cfg['raw_dir'], 'tries', 't2'); os.makedirs(d2)
+    fake(os.path.join(d2, '01_a-shiny-red-apple.png'), (220, 30, 30))
+    fake(os.path.join(d2, '02_a-big-bone.png'), (10, 10, 10))           # 이미 있는 뼈는 덮지 않음
+    assert collect(cfg, items[:2], d2) == 1
+    assert Image.open(item_path(cfg, items[1])).getpixel((100, 100))[0] == 240
+    d3 = os.path.join(cfg['raw_dir'], 'tries', 't3'); os.makedirs(d3)
+    fake(os.path.join(d3, '01_image.png'), (120, 160, 220))              # 설명 없음 → 순서대로
+    assert collect(cfg, items[2:], d3) == 1 and not missing(cfg)
     pairs = cmd_match(cfg)
-    assert pairs['apple'].endswith('02_a-shiny-red-apple.png') and pairs['bone'].endswith('01_a-big-white-bone.png'), pairs
-    assert pairs['yarn'].endswith('01_image.png')
+    assert set(pairs) == {'apple', 'bone', 'yarn'}, pairs
     cmd_cut(cfg)
     m = json.load(open(os.path.join(cfg['out_dir'], 'manifest.json'), encoding='utf-8'))
     assert m['사과'] == m['사과 조각'] == 'out/apple.webp' and set(m) == {'사과', '사과 조각', '뼈', '실뭉치'}, m

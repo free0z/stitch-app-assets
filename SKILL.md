@@ -77,13 +77,14 @@ python <이 스킬>/scripts/pipeline.py plan  design/assets.json   # 시트 나�
 python <이 스킬>/scripts/pipeline.py all   design/assets.json   # 만들기 → 짝 맞추기 → 오리기 → manifest.json
 ```
 
-- `make`: 시트를 **동시에 3장씩**(`parallel`, Stitch 가 실제로 잘 받는 수) 만들고 `raw_dir/sheetNN/` 에 받는다. 받은 시트는 `_state.json` 에 ok — 다시 돌리면 **실패한 시트만** 다시 만든다(이어 하기). 처음엔 Stitch 프로젝트를 만들어 `assets.json` 에 적는다.
-- `match`: 받은 그림과 항목을 짝짓는다(Stitch 는 순서를 바꿔 보내기도 함 → 그림 제목 낱말로, 제목이 없으면 요청 순서로). **`raw_dir/review.png` 를 반드시 눈으로 본다** — 그림 밑 이름이 맞는지. 틀리면 `_match.json` 을 고치고 `cut`.
+- `make`: **아직 없는 그림만** 시트로 묶어 **동시에 3장씩**(`parallel`) 만든다. 받은 그림은 바로 짝을 지어 `raw_dir/items/<file>.png` 로 모이고 덮어쓰지 않는다 — 다시 돌리면 빠진 그림만 새 시트로(이어 하기). 시도마다 `raw_dir/tries/<시각>_sheetNN/` 에 응답 원본, `raw_dir/_log.jsonl` 에 한 줄(시각·요청·받음·걸린 초 — 한도를 재는 자료). 처음엔 Stitch 프로젝트를 만들어 `assets.json` 에 적는다.
+- `match`: `items/` 를 모아 **`raw_dir/review.png`** 를 만든다 — **반드시 눈으로 본다**(짝은 그림 제목 낱말로 맞춘다. Stitch 는 순서를 바꿔 보내기도 함). 틀린 그림은 `items/<file>.png` 를 지우고(또는 바꿔 넣고) 다시 `make`/`cut`.
 - `cut`: 바탕을 빼고 `out_dir` 에 `<file>.webp`(`size`)와 **`manifest.json`({앱 이름: 그림 경로})**. 코드는 이름으로 manifest 를 찾아 그림을, 없으면 원래 이모지를 그대로 쓰게 붙인다 — 실패한 시트가 있어도 앱이 깨지지 않는다.
 - 한 장씩 손으로 할 때는 `stitch_fetch.py --prompt-file … --out …` 와 `assets.py cut …` 를 따로 써도 된다.
 - 에이전트에 Stitch MCP 도구가 실려 있으면 도구로 해도 된다: `generate_screen_from_text` → 답의 `outputComponents[].design.screens[]` 에서 `screenType: IMAGE` 인 것의 `screenshot.name` 을 `download_file` → base64 `image` 를 PNG 로. `downloadUrl` 을 curl 로 직접 받지 않는다(인증 JSON 이 온다).
 - **순서는 믿지 않는다.** 동시에 돌리면 답에 IMAGE 가 빠질 때가 있는데, 스크립트가 배치 화면 HTML 의 `<img alt>`(요청한 순서)에서 대신 받는다.
-- 짧은 시간에 많이 만들면 그림이 안 만들어지고(배치 화면에 빈칸) 그림 주소가 로그인 페이지로 간다 — 스크립트가 걸러 실패로 남긴다. 그 시트는 **시간을 두고** 다시(바로 재시도하지 않는다).
+- 짧은 시간에 많이 만들면 그림이 안 만들어진다. **Stitch 는 오류 없이 「만들었다」고 답하고**, 배치 화면에는 깨진 그림만, 그림 주소는 로그인 페이지로 간다 — 스크립트가 걸러 「아직 없음」으로 남긴다. **시간을 두고** 다시(바로 재시도하지 않는다 — 한 장씩 차례로 돌려도 똑같이 실패한다, 2026-12-09 확인). 하루 80장쯤 만든 다음 날 아침에도 9개 중 1개만 나왔다 — 한도가 얼마이고 언제 풀리는지는 아직 모름(`_log.jsonl` 로 잰다).
+- 「No text」라고 해도 봉지·상자 같은 물건엔 글자(「CRUNCH」 등)를 그려 넣을 때가 있다 — review.png 에서 본다.
 - 거절(`permission`)이 나면 프롬프트가 「화면」이 아닌 것 — 3절 꼴로(`pipeline.py` 는 늘 그 꼴로 쓴다).
 
 ### 손 길 (API 없음 — 여기까지는 늘 해 준다)
