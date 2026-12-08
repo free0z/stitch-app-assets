@@ -13,7 +13,7 @@ description: 지금 만드는 앱에 들어갈 그림 에셋(앱 아이콘·메�
 
 모든 결정은 `asset-plan.md` 한 파일에 쌓는다(틀: `templates/asset-plan.md`). 다음에 그림을 더 만들 때 같은 화풍·같은 꼬리말로 이어 쓰기 위해서다. 위치는 프로젝트에 디자인 문서 폴더가 있으면 그 안, 없으면 루트의 `design/asset-plan.md`.
 
-필요한 것: Python 3.9+ 와 Pillow(`pip install pillow`). 처음 한 번 `python <이 스킬>/scripts/assets.py selftest` 로 확인한다.
+필요한 것: Python 3.9+ 와 Pillow·numpy(`pip install pillow numpy`). 처음 한 번 `python <이 스킬>/scripts/assets.py selftest` 로 확인한다.
 
 ## 0. 설정 확인 (처음 한 번 — 묻지 말고 찾아서 정한 뒤 한 줄로 알림)
 
@@ -78,6 +78,9 @@ python <이 스킬>/scripts/stitch_fetch.py --prompt-file <시트A.txt> --out de
 - 받는 것: `01_<제목>.png …`(그림마다 하나, IMAGE), `_layout.png`(배치 화면), `_response.json`(원본 답). 생성은 1~3분.
 - **받은 그림을 눈으로 본다** — 화풍·개수·자홍 바탕. IMAGE 가 없으면 `_layout.png` 를 `assets.py cut` 으로 자른다.
 - 에이전트에 Stitch MCP 도구가 실려 있으면 도구로 해도 된다: `generate_screen_from_text` → 답의 `outputComponents[].design.screens[]` 에서 `screenType: IMAGE` 인 것의 `screenshot.name` 을 `download_file` → base64 `image` 를 PNG 로. `downloadUrl` 을 curl 로 직접 받지 않는다(인증 JSON 이 온다).
+- **시트가 여러 장이면 동시에 돌린다**(장당 1~3분 — 줄 세우면 9장에 20분, 동시에 하면 2분 안팎).
+- **순서는 믿지 않는다.** IMAGE 는 요청한 번호와 다른 순서로 올 수 있다 → 파일 이름(그림 제목)과 눈으로 맞춘다. 동시에 돌리면 답에 IMAGE 가 빠질 때가 있는데, 스크립트가 배치 화면 HTML 의 `<img alt>`(요청한 순서)에서 대신 받는다.
+- 짧은 시간에 많이 만들면 그림이 안 만들어지고(배치 화면에 빈칸) 그림 주소가 로그인 페이지로 간다 — 스크립트가 걸러 「받기 실패」를 알린다. 그 시트는 **시간을 두고** 다시(바로 재시도하지 않는다). 그동안 그 자리는 원래 이모지로 둔다(그림이 없으면 이모지가 나오게 붙인다).
 - 거절(`permission`)이 나면 프롬프트가 「화면」이 아닌 것 — 3절 꼴로 고쳐 한 번 더. 막 만든 프로젝트에 바로 요청해도 거절될 때가 있어 스크립트가 몇 초 기다린다.
 
 ### 손 길 (API 없음 — 여기까지는 늘 해 준다)

@@ -76,9 +76,13 @@ def main():
     ap.add_argument('--project')
     ap.add_argument('--title', default='app assets')
     ap.add_argument('--device', default='DESKTOP')
+    ap.add_argument('--from-response', action='store_true', help='다시 만들지 않고 --out 의 _response.json 에서 그림만 다시 받기')
     a = ap.parse_args()
-    prompt = open(a.prompt_file, encoding='utf-8').read().strip()
     st = Stitch()
+    if a.from_response:
+        g = json.load(open(os.path.join(a.out, '_response.json'), encoding='utf-8'))
+        return save_all(st, g, a.out)
+    prompt = open(a.prompt_file, encoding='utf-8').read().strip()
     pid = a.project
     if not pid:
         pid = st.call('create_project', {'title': a.title})['name'].split('/')[-1]
@@ -96,6 +100,10 @@ def main():
     for oc in g.get('outputComponents', []):
         if oc.get('text'):
             print('Stitch:', oc['text'][:300])
+    save_all(st, g, a.out)
+
+
+def save_all(st, g, out):
     i = 0
     for oc in g.get('outputComponents', []):
         for sc in (oc.get('design') or {}).get('screens', []):
@@ -107,13 +115,42 @@ def main():
                 continue
             if sc.get('screenType') == 'IMAGE':
                 i += 1
-                path = os.path.join(a.out, f'{i:02d}_{slug(sc.get("title"))}.png')
+                path = os.path.join(out, f'{i:02d}_{slug(sc.get("title"))}.png')
             else:
-                path = os.path.join(a.out, '_layout.png')
+                path = os.path.join(out, '_layout.png')
             open(path, 'wb').write(base64.b64decode(img))
             print(sc.get('screenType'), sc.get('width'), sc.get('height'), '->', path)
     if not i:
-        print('따로 받은 그림(IMAGE)이 없습니다 — _layout.png 를 assets.py cut 으로 자르세요')
+        # 여러 시트를 한꺼번에 돌리면 답에 IMAGE 가 빠질 때가 있다 → 배치 화면 HTML 의 <img src alt> 에서 받음(alt 는 요청한 순서)
+        i = from_layout_html(st, g, out)
+    if not i:
+        print('따로 받은 그림이 없습니다 — _layout.png 를 assets.py cut 으로 자르세요')
+
+
+def from_layout_html(st, g, out):
+    n = 0
+    for oc in g.get('outputComponents', []):
+        for sc in (oc.get('design') or {}).get('screens', []):
+            h = (sc.get('htmlCode') or {}).get('name')
+            if not h:
+                continue
+            html = st.call('download_file', {'name': h}).get('html', '')
+            for tag in re.findall(r'<img[^>]*>', html):
+                src = re.search(r'src="(https://[^"]+)"', tag)
+                if not src:
+                    continue
+                alt = (re.search(r'alt="([^"]*)"', tag) or [None, ''])[1]
+                n += 1
+                path = os.path.join(out, f'{n:02d}_{slug(alt)}.png')
+                with urllib.request.urlopen(src.group(1), timeout=120) as r:
+                    data = r.read()
+                if not (data[:4] in (bytes([0x89, 80, 78, 71]), b"RIFF") or data[:2] == bytes([0xFF, 0xD8])):  # PNG/WEBP/JPEG 만
+                    n -= 1  # 그림이 아니라 로그인 페이지 — 이 그림 주소는 공개가 아님
+                    print('받기 실패(로그인 필요):', alt[:40], '— 이 시트는 다시 만드세요')
+                    continue
+                open(path, 'wb').write(data)
+                print('IMG(html)', '->', path)
+    return n
 
 
 if __name__ == '__main__':

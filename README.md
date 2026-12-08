@@ -42,7 +42,7 @@ Agent Skills 형식(`SKILL.md`)을 읽는 에이전트면 됩니다.
 
 ```bash
 git clone https://github.com/free0z/stitch-app-assets ~/.claude/skills/stitch-app-assets
-pip install pillow
+pip install pillow numpy
 python ~/.claude/skills/stitch-app-assets/scripts/assets.py selftest   # → selftest ok
 ```
 
@@ -101,4 +101,4 @@ python scripts/assets.py shrink hero.png public/hero.webp --max 1440
 
 ### English (short)
 
-An agent skill that turns Google Stitch into an asset factory for an existing app: it analyzes the app and proposes 3 art styles, finds where images are missing (emoji icons, placeholders, empty states), generates sprite sheets on a magenta background through the Stitch MCP, cuts them into transparent WebP files, and wires them into your code. Without a Stitch API key it gives you ready-to-paste prompts, file names and target locations, then does the cutting and wiring. Requires Python 3.9+ and Pillow. MIT.
+An agent skill that turns Google Stitch into an asset factory for an existing app: it analyzes the app and proposes 3 art styles, finds where images are missing (emoji icons, placeholders, empty states), generates sprite sheets on a magenta background through the Stitch MCP, cuts them into transparent WebP files, and wires them into your code. Without a Stitch API key it gives you ready-to-paste prompts, file names and target locations, then does the cutting and wiring. Requires Python 3.9+, Pillow and numpy. MIT.
