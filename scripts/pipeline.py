@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """에셋 표 한 파일(assets.json)로 Stitch 생성 → 받기 → 이름 맞추기 → 오리기 → 붙일 목록(manifest)까지.
 
-  python pipeline.py plan  design/assets.json      시트로 나누고 프롬프트를 보여 줌(만들지 않음)
+  python pipeline.py check [design/assets.json]    처음 한 번: Pillow·numpy·키·Stitch 연결 → API 길인지 손 길인지
+  python pipeline.py plan  design/assets.json      아직 없는 그림을 시트로 나누고 프롬프트를 보여 줌(만들지 않음 — 손 길은 이걸 웹에 붙여 넣음)
   python pipeline.py make  design/assets.json      아직 없는 그림만 시트로 묶어 Stitch 로 만들고 받음(다시 돌리면 빠진 것만)
+  python pipeline.py add   design/assets.json 시트.png [file1,file2]   손 길: 웹에서 받은 시트를 빠진 그림 순서대로 잘라 넣음
   python pipeline.py match design/assets.json      받은 그림(raw_dir/items) + 눈으로 볼 review.png
   python pipeline.py cut   design/assets.json      짝대로 오려 out_dir 에 WebP, manifest.json(이름 → 파일) 작성
   python pipeline.py all   design/assets.json      make → match → cut
@@ -200,6 +202,51 @@ def cmd_cut(cfg):
     print('코드에서: 이름으로 manifest 를 찾아 그림을, 없으면 원래 이모지/그림을 그대로(앱이 깨지지 않게).')
 
 
+def cmd_check(cfg=None):
+    """처음 한 번: 무엇이 되고 무엇이 안 되는지 — API 길을 쓸 수 있는지 한 번에."""
+    ok = True
+    for m in ('PIL', 'numpy'):
+        try:
+            __import__(m); print(f'[O] {m}')
+        except ImportError:
+            ok = False; print(f'[X] {m} 없음 — pip install pillow numpy')
+    import stitch_fetch as sf
+    try:
+        sf.api_key(); print('[O] STITCH_API_KEY 있음(값은 찍지 않음)')
+    except SystemExit:
+        print('[X] STITCH_API_KEY 없음 → 「손 길」(프롬프트를 Stitch 웹에 붙여 넣기). 키 설정은 README')
+        return False
+    try:
+        n = len(sf.Stitch().call('list_projects', {}).get('projects', []))
+        print(f'[O] Stitch 연결됨(프로젝트 {n}개) → 「API 길」')
+    except BaseException as e:  # sf 는 HTTP 오류에 sys.exit 를 쓴다
+        ok = False; print('[X] Stitch 연결 실패:', str(e)[:200])
+    if cfg:
+        print(f'아직 없는 그림 {len(missing(cfg))}/{len(cfg["items"])}개')
+    print('한도: 하루 단위, 매일 GMT 자정(한국 오전 9시)에 풀린다고 알려짐 — 남은 양은 Stitch 웹 설정 화면에서.')
+    return ok
+
+
+def cmd_add(cfg, sheet, files=None):
+    """손 길: Stitch 웹에서 받은 시트 한 장(자홍 바탕)을 아직 없는 그림 순서대로(또는 files 순서로) 잘라 items/ 에 넣는다."""
+    import numpy as np
+    from PIL import Image
+    import assets
+    rgb = np.asarray(Image.open(sheet).convert('RGB'))
+    boxes = assets.find_boxes(assets.key_out(rgb)[..., 3])
+    want = [x for x in cfg['items'] if x['file'] in files] if files else missing(cfg)
+    if files:
+        want.sort(key=lambda x: files.index(x['file']))
+    if len(boxes) != len(want):
+        print(f'주의: 찾은 그림 {len(boxes)}개, 넣을 이름 {len(want)}개 — 앞에서부터 짝짓는다. review.png 로 확인', file=sys.stderr)
+    im = Image.fromarray(rgb)
+    for (x0, y0, x1, y1), x in zip(boxes, want):
+        p = 12  # 바탕 조금 남겨 cut 이 바탕색을 다시 잡게
+        crop = im.crop((max(0, x0 - p), max(0, y0 - p), min(im.width, x1 + p), min(im.height, y1 + p)))
+        os.makedirs(os.path.dirname(item_path(cfg, x)), exist_ok=True)
+        crop.save(item_path(cfg, x)); print(x['file'], '<-', (x0, y0, x1, y1))
+
+
 def selftest():
     import tempfile
     from PIL import Image, ImageDraw
@@ -234,18 +281,31 @@ def selftest():
     assert m['사과'] == m['사과 조각'] == 'out/apple.webp' and set(m) == {'사과', '사과 조각', '뼈', '실뭉치'}, m
     im = Image.open(os.path.join(cfg['out_dir'], 'apple.webp'))
     assert im.size == (64, 64) and im.getpixel((0, 0))[3] == 0 and im.getpixel((32, 32))[:3][0] > 180
+    # 손 길: 웹에서 받은 시트 한 장 → 빠진 그림 순서대로
+    os.remove(item_path(cfg, items[0])); os.remove(item_path(cfg, items[2]))
+    sh = Image.new('RGB', (500, 200), (250, 0, 250)); dr = ImageDraw.Draw(sh)
+    dr.ellipse((40, 40, 160, 160), fill=(220, 30, 30)); dr.rectangle((320, 50, 440, 150), fill=(120, 160, 220))
+    sp = os.path.join(tmp, 'hand.png'); sh.save(sp)
+    cmd_add(cfg, sp)
+    assert not missing(cfg) and Image.open(item_path(cfg, items[0])).convert('RGB').getpixel((70, 70))[0] == 220
     print('selftest ok')
 
 
 def main():
     for f in (sys.stdout, sys.stderr):
         f.reconfigure(errors='replace')
-    if len(sys.argv) < 2 or sys.argv[1] not in ('plan', 'make', 'match', 'cut', 'all', 'selftest'):
+    if len(sys.argv) < 2 or sys.argv[1] not in ('check', 'plan', 'make', 'add', 'match', 'cut', 'all', 'selftest'):
         sys.exit(__doc__)
     if sys.argv[1] == 'selftest':
         return selftest()
+    if sys.argv[1] == 'check':
+        return cmd_check(load(sys.argv[2]) if len(sys.argv) > 2 else None)
     cfg = load(sys.argv[2])
     c = sys.argv[1]
+    if c == 'add':
+        if len(sys.argv) < 4:
+            sys.exit('python pipeline.py add design/assets.json 받은시트.png [file1,file2,…]')
+        return cmd_add(cfg, sys.argv[3], sys.argv[4].split(',') if len(sys.argv) > 4 else None)
     if c == 'plan': cmd_plan(cfg)
     if c in ('make', 'all'): cmd_make(cfg)
     if c in ('match', 'all'): cmd_match(cfg)

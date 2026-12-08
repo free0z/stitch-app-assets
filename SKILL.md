@@ -19,7 +19,7 @@ description: 지금 만드는 앱에 들어갈 그림 에셋(앱 아이콘·메�
 
 - **원본 그림 폴더**(받은 그대로 보관, 앱 빌드에 안 들어감): 기본 `design/stitch/`.
 - **앱 그림 폴더**: 프레임워크로 정한다 — Vite/React 에서 import 하는 그림 `src/assets/`, 경로로 쓰는 그림 `public/`; Next.js `public/`; Flutter `assets/images/`(+ `pubspec.yaml` 등록); 그 밖에는 기존 그림이 있는 폴더.
-- **Stitch MCP 연결**: 도구 목록에 이름에 `stitch` 가 든 MCP 도구가 있으면 「API 길」, 없으면 「손 길」(4절). 키 설정은 README. **키 값은 화면에 찍거나 파일에 쓰지 않는다.**
+- **API 길인지 손 길인지**: `python <이 스킬>/scripts/pipeline.py check` — Pillow·numpy·`STITCH_API_KEY`·Stitch 연결을 한 번에 본다. 모두 [O] 면 「API 길」(`pipeline.py` 가 키로 Stitch 에 직접 요청 — 에이전트에 Stitch MCP 도구가 없어도 됨), 키가 없으면 「손 길」(4절). 키 설정은 README. **키 값은 화면에 찍거나 파일에 쓰지 않는다.**
 - 이미 `asset-plan.md` 가 있으면 읽고 이어 간다(화풍을 다시 묻지 않음).
 
 ## 1. 화풍 제안 (AI 분석 → 사용자가 고름)
@@ -59,7 +59,7 @@ description: 지금 만드는 앱에 들어갈 그림 에셋(앱 아이콘·메�
 `asset-plan.md` 「시트」에 시트마다 프롬프트를 적는다. 영어로. **Stitch 는 화면(UI) 도구라 「앱 화면 말고 그림만」이라고 하면 `The caller does not have permission` 으로 거절한다 — 늘 「갤러리 화면」으로 부탁한다**(2026-12 확인):
 
 - **아이콘·스티커·캐릭터(투명으로 쓸 것)**:
-  `An icon gallery screen showing N large illustrated icons in one row on a solid flat magenta (#FF00FF) background: 1) … 2) … 3) … No text.` + 공통 꼬리말
+  `An icon gallery screen showing N large illustrated icons in a grid on a solid flat magenta (#FF00FF) background: 1) … 2) … 3) … No text.` + 공통 꼬리말
   → Stitch 는 그림마다 **따로 1024×1024 그림(IMAGE)** 을 만들고, 그것을 늘어놓은 화면(DESIGN)을 하나 더 준다. 그림 하나씩 받으니 시트를 자를 일이 거의 없다.
 - **칸 모양 그대로 쓸 아이콘(앱 타일)**: `each inside its own rounded-square cream tile` 를 더하고 자르기에서 `--keep-tile`.
 - **배경·장면**: `A full-screen illustration screen: 16:9 landscape illustration of …, no text, no UI elements.` + 꼬리말. 자홍 없음.
@@ -83,7 +83,8 @@ python <이 스킬>/scripts/pipeline.py all   design/assets.json   # 만들기 �
 - 한 장씩 손으로 할 때는 `stitch_fetch.py --prompt-file … --out …` 와 `assets.py cut …` 를 따로 써도 된다.
 - 에이전트에 Stitch MCP 도구가 실려 있으면 도구로 해도 된다: `generate_screen_from_text` → 답의 `outputComponents[].design.screens[]` 에서 `screenType: IMAGE` 인 것의 `screenshot.name` 을 `download_file` → base64 `image` 를 PNG 로. `downloadUrl` 을 curl 로 직접 받지 않는다(인증 JSON 이 온다).
 - **순서는 믿지 않는다.** 동시에 돌리면 답에 IMAGE 가 빠질 때가 있는데, 스크립트가 배치 화면 HTML 의 `<img alt>`(요청한 순서)에서 대신 받는다.
-- 짧은 시간에 많이 만들면 그림이 안 만들어진다. **Stitch 는 오류 없이 「만들었다」고 답하고**, 배치 화면에는 깨진 그림만, 그림 주소는 로그인 페이지로 간다 — 스크립트가 걸러 「아직 없음」으로 남긴다. **시간을 두고** 다시(바로 재시도하지 않는다 — 한 장씩 차례로 돌려도 똑같이 실패한다, 2026-12-09 확인). 하루 80장쯤 만든 다음 날 아침에도 9개 중 1개만 나왔다 — 한도가 얼마이고 언제 풀리는지는 아직 모름(`_log.jsonl` 로 잰다).
+- 시트 한 장에 1~1.5분, 동시 3장이면 8장에 1.5분쯤(2026-12-09).
+- **한도**: Stitch 는 무료에 하루 한도가 있고, 매일 GMT 자정(한국 오전 9시)에 풀린다고 알려져 있다(Google 포럼 답변·안내 글 — 숫자는 글마다 다름, 남은 양은 Stitch 웹 설정 화면). 한도에 닿으면 **Stitch 는 오류 없이 「만들었다」고 답하고**, 배치 화면에는 깨진 그림만, 그림 주소는 로그인 페이지로 간다 — 스크립트가 걸러 「아직 없음」으로 남긴다. 바로 다시 돌리지 않는다(한 장씩 차례로 해도 똑같다). 한도가 풀린 뒤 `make` 를 다시 — 빠진 것만 만든다. 그림이 많으면 하루에 다 하려 하지 말고 화면에서 중요한 자리부터.
 - 「No text」라고 해도 봉지·상자 같은 물건엔 글자(「CRUNCH」 등)를 그려 넣을 때가 있다 — review.png 에서 본다.
 - 거절(`permission`)이 나면 프롬프트가 「화면」이 아닌 것 — 3절 꼴로(`pipeline.py` 는 늘 그 꼴로 쓴다).
 
@@ -92,10 +93,12 @@ python <이 스킬>/scripts/pipeline.py all   design/assets.json   # 만들기 �
 사용자에게 **한 번에** 준다:
 
 1. 열 곳: https://stitch.withgoogle.com
-2. 시트별로 붙여 넣을 프롬프트(코드 블록, 복사하기 좋게)
-3. 받은 그림을 둘 곳과 파일 이름: `design/stitch/<날짜>_<시트>.png`
+2. 시트별로 붙여 넣을 프롬프트(코드 블록, 복사하기 좋게) — `pipeline.py plan design/assets.json` 이 뽑아 준다
+3. 받은 그림을 둘 곳과 파일 이름: `design/stitch/<날짜>_<시트>.png` (Stitch 화면을 통째로 받아도 된다 — 자홍 바탕이면 잘린다)
 4. 각 그림이 붙을 자리(2절 표의 「쓰는 곳」)
 5. 「다 넣었으면 '받은 그림 붙여 줘'라고 말해 주세요」
+
+사용자가 넣으면: `pipeline.py add design/assets.json design/stitch/<시트>.png` (빠진 그림 순서대로 — 위→아래, 왼→오. 순서가 다르면 끝에 `file1,file2,…`) → `match` 로 review.png 확인 → `cut`. 그다음은 API 길과 같다. 그림 하나씩 받았으면 `raw_dir/items/<file>.png` 이름으로 넣어도 된다.
 
 ## 5–6. 자르고 붙이기
 
@@ -109,6 +112,19 @@ python <이 스킬>/scripts/assets.py shrink <배경.png> <앱 그림 폴더>/bg
 - **크기**: 화면 크기의 2배(레티나). 48px 아이콘 → `--size 96`, 카드 그림 → 256~320, 배경 → `--max 1440`. 앱 아이콘·파비콘은 플랫폼이 정한 크기(512·192·32 …)를 PNG 로 따로 만든다.
 - 형식은 WebP(투명 유지). 원본 PNG 는 원본 폴더에만 두고 앱 폴더에 넣지 않는다.
 - **코드에 붙인다**: 2절 표의 자리마다 이모지·자리표시를 그림으로 바꾼다. `alt`(꾸밈이면 `alt=""`), `width/height`(자리 흔들림 방지), 다크 모드가 있으면 어두운 바탕에서도 보이는지. 이모지 하나를 그림으로 바꿀 때 글자 크기·줄 맞춤이 그대로인지 본다.
+- **manifest 로 붙이는 꼴** — 화면 곳곳의 이모지를 하나씩 고치지 말고, 그림을 그리는 함수 하나에서 「이름 → 그림, 없으면 이모지」로 바꾼다(그림이 덜 만들어져도 앱이 깨지지 않음):
+
+  ```tsx
+  // React(Vite): out_dir = src/assets/icons
+  import manifest from './assets/icons/manifest.json'
+  const FILES = import.meta.glob('./assets/icons/*.webp', { eager: true, import: 'default' }) as Record<string, string>
+  export function Icon({ name, emoji, size = 24 }: { name: string; emoji: string; size?: number }) {
+    const f = (manifest as Record<string, string>)[name]?.split('/').pop()
+    const src = f && FILES[`./assets/icons/${f}`]
+    return src ? <img src={src} alt="" width={size} height={size} /> : <span aria-hidden>{emoji}</span>
+  }
+  ```
+  HTML 한 파일 앱(빌드 없음)은 WebP 를 data URL 로 바꿔 `<script>` 안 `{이름: 'data:image/webp;base64,…'}` 표 하나로 넣고, 이모지를 찍는 함수(보통 `innerHTML` 을 만드는 곳 몇 군데)만 그 표를 먼저 보게 고친다. 원본 HTML 은 두고 새 파일로.
 - 프로젝트에 저작권·출처 목록(CREDITS, NOTICE, 라이선스 화면)이 있으면 한 줄: `Illustrations generated with Google Stitch (<날짜>)`. AI 로 만든 그림이라는 사실은 숨기지 않는다. 생성물 이용 조건은 사용자가 Google 약관을 확인하게 알린다.
 
 ## 7. 확인 (빠뜨리면 끝난 게 아니다)

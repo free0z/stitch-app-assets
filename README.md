@@ -49,15 +49,17 @@ python ~/.claude/skills/stitch-app-assets/scripts/assets.py selftest   # → sel
 ## Stitch API 연결 (선택)
 
 1. https://stitch.withgoogle.com → 설정(Settings) → API Keys 에서 키 만들기
-2. 키를 환경변수에 넣기 — **채팅창에 붙여 넣지 마세요.** 터미널에서 직접:
-   - Windows PowerShell: `[Environment]::SetEnvironmentVariable('STITCH_API_KEY', (Read-Host 'key'), 'User')`
+2. 키를 환경변수 `STITCH_API_KEY` 에 넣기 — **채팅창에 붙여 넣지 마세요.**
+   - Windows: 시작 메뉴에서 「계정의 환경 변수 편집」 → 사용자 변수 「새로 만들기」 → 이름 `STITCH_API_KEY`, 값에 키 붙여 넣기 → 확인. (PowerShell `Read-Host` 로 붙여 넣으면 키 일부만 들어간 일이 있었습니다.)
    - macOS/Linux: `~/.zshrc` 등에 `export STITCH_API_KEY=…`
-3. 에이전트에 MCP 서버 등록 (Claude Code 예):
+3. 확인: `python scripts/pipeline.py check` → 모두 [O] 면 끝. 스크립트(`pipeline.py`·`stitch_fetch.py`)는 키로 Stitch 에 직접 요청하므로 아래 MCP 등록은 **없어도 됩니다.**
+4. (선택) 에이전트가 Stitch 도구를 직접 쓰게 하려면 MCP 서버 등록 (Claude Code 예):
    ```bash
    claude mcp add-json stitch '{"type":"http","url":"https://stitch.googleapis.com/mcp","headers":{"X-Goog-Api-Key":"${STITCH_API_KEY}"}}' --scope user
    ```
    다른 에이전트는 같은 주소·헤더로 HTTP MCP 서버를 등록합니다.
-4. 에이전트를 다시 열고 `claude mcp list` 에서 `stitch … Connected` 확인.
+   에이전트를 다시 열고 `claude mcp list` 에서 `stitch … Connected` 확인.
+5. 한도: Stitch 는 무료이고 하루 한도가 있습니다(매일 GMT 자정 = 한국 오전 9시에 풀린다고 알려짐, 남은 양은 Stitch 설정 화면). 한도에 닿으면 오류 없이 빈 그림이 옵니다 — `pipeline.py make` 를 다음 날 다시 돌리면 빠진 것만 만듭니다.
 
 ## 쓰는 말
 
@@ -71,7 +73,9 @@ python ~/.claude/skills/stitch-app-assets/scripts/assets.py selftest   # → sel
 ## 스크립트만 쓰기
 
 ```bash
+python scripts/pipeline.py check                    # 키·연결 확인
 python scripts/pipeline.py all design/assets.json   # 에셋 표 하나로 만들기→짝 맞추기→오리기→manifest.json (틀: templates/assets.json)
+python scripts/pipeline.py add design/assets.json sheet.png   # 키 없이: Stitch 웹에서 받은 시트를 빠진 그림 순서대로 넣기
 ```
 
 ```bash
