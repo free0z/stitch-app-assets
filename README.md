@@ -1,0 +1,86 @@
+# stitch-app-assets
+
+**앱에 들어갈 그림을 Google Stitch 로 만들어, 잘라서, 제자리에 붙여 주는 AI 에이전트 스킬.**
+
+이모지로 때운 아이콘, 회색 상자로 남은 캐릭터 자리, 비어 있는 첫 화면 — 코드는 다 됐는데 그림이 없을 때 씁니다.
+
+```
+"이 앱 에셋 만들어 줘"
+ → AI 가 앱을 읽고 어울리는 화풍 3개 제안 (고르기)
+ → 그림이 필요한 자리를 코드에서 찾아 에셋 목록 제안 (고르기)
+ → Stitch API 로 한 장에 여러 개씩 생성 → 정해 둔 폴더에 받기
+ → 자홍 바탕을 투명으로, 칸마다 자르기, WebP 로 줄이기
+ → 코드의 이모지·자리표시를 그림으로 바꾸고 화면 확인
+```
+
+Stitch API 가 없어도 됩니다. 그때는 Stitch 에 붙여 넣을 프롬프트, 받은 그림을 둘 곳, 붙일 자리까지 알려 주고, 그림을 넣으면 나머지(자르기·붙이기)를 합니다.
+
+화면(UI) 시안·디자인을 코드로 바꾸는 일은 Google 공식 [stitch-skills](https://github.com/google-labs-code/stitch-skills) 를 쓰세요. 이 스킬은 **그림 에셋**만 다룹니다.
+
+## 설치
+
+Agent Skills 형식(`SKILL.md`)을 읽는 에이전트면 됩니다.
+
+| 에이전트 | 넣을 곳 |
+|---|---|
+| Claude Code | `~/.claude/skills/stitch-app-assets/` (프로젝트 전용이면 `.claude/skills/…`) |
+| Codex | `~/.codex/skills/stitch-app-assets/` |
+| Gemini CLI / Antigravity | `~/.gemini/skills/stitch-app-assets/` 또는 프로젝트 `.agents/skills/…` |
+
+```bash
+git clone https://github.com/free0z/stitch-app-assets ~/.claude/skills/stitch-app-assets
+pip install pillow
+python ~/.claude/skills/stitch-app-assets/scripts/assets.py selftest   # → selftest ok
+```
+
+## Stitch API 연결 (선택)
+
+1. https://stitch.withgoogle.com → 설정(Settings) → API Keys 에서 키 만들기
+2. 키를 환경변수에 넣기 — **채팅창에 붙여 넣지 마세요.** 터미널에서 직접:
+   - Windows PowerShell: `[Environment]::SetEnvironmentVariable('STITCH_API_KEY', (Read-Host 'key'), 'User')`
+   - macOS/Linux: `~/.zshrc` 등에 `export STITCH_API_KEY=…`
+3. 에이전트에 MCP 서버 등록 (Claude Code 예):
+   ```bash
+   claude mcp add-json stitch '{"type":"http","url":"https://stitch.googleapis.com/mcp","headers":{"X-Goog-Api-Key":"${STITCH_API_KEY}"}}' --scope user
+   ```
+   다른 에이전트는 같은 주소·헤더로 HTTP MCP 서버를 등록합니다.
+4. 에이전트를 다시 열고 `claude mcp list` 에서 `stitch … Connected` 확인.
+
+## 쓰는 말
+
+- "이 앱 에셋 만들어 줘" / "아이콘을 이모지 말고 그림으로"
+- "화풍부터 정해 줘"
+- "빈 화면 그림이랑 캐릭터만 만들어 줘"
+- (손 길) "받은 그림 붙여 줘"
+
+결정은 프로젝트의 `design/asset-plan.md` 한 파일에 쌓입니다(화풍·공통 꼬리말·에셋 표·시트 프롬프트). 다음에 그림을 더할 때 같은 화풍으로 이어집니다.
+
+## 자르기 스크립트만 쓰기
+
+Stitch 가 아닌 다른 그림 AI 로 만든 시트에도 됩니다 — 바탕만 자홍(#FF00FF)이면.
+
+```bash
+python scripts/assets.py cut sheet.png src/assets icon-home,icon-search,-,icon-gear --size 128
+python scripts/assets.py cut tiles.png public/icons a,b,c --size 192 --keep-tile --fill F1ECE2
+python scripts/assets.py shrink hero.png public/hero.webp --max 1440
+```
+
+## 왜 자홍 바탕인가
+
+그림 AI 는 투명 PNG 를 잘 못 만듭니다. 그림에 거의 안 쓰는 색(자홍 #FF00FF)을 바탕으로 깔게 하고, 받은 뒤 그 색과 가장자리 분홍 번짐을 투명으로 바꾸면 깔끔하게 떨어집니다. 한 장에 여러 개를 그리게 하면 화풍이 고르게 맞고 생성 횟수도 줄어듭니다.
+
+## 알아 둘 것
+
+- Stitch 는 화면 디자인 도구라 가끔 그림 둘레에 앱 테두리·글자가 붙어 나옵니다. 스킬이 받은 그림을 눈으로 보고 다시 만들거나 손 길로 넘깁니다.
+- 생성물 이용 조건은 Google 약관을 따릅니다. AI 로 만든 그림이라는 사실은 밝히기를 권합니다.
+- 남의 캐릭터·브랜드 화풍을 흉내 내는 프롬프트는 쓰지 않습니다.
+
+## 만든 곳
+
+초등 교사가 수업 앱을 만들며 쓰던 방식([하온랩](https://haonlab.kr))을 누구나 쓰게 정리했습니다. MIT License.
+
+---
+
+### English (short)
+
+An agent skill that turns Google Stitch into an asset factory for an existing app: it analyzes the app and proposes 3 art styles, finds where images are missing (emoji icons, placeholders, empty states), generates sprite sheets on a magenta background through the Stitch MCP, cuts them into transparent WebP files, and wires them into your code. Without a Stitch API key it gives you ready-to-paste prompts, file names and target locations, then does the cutting and wiring. Requires Python 3.9+ and Pillow. MIT.

@@ -1,0 +1,104 @@
+---
+name: stitch-app-assets
+description: 지금 만드는 앱에 들어갈 그림 에셋(앱 아이콘·메뉴 아이콘·캐릭터·빈 화면 그림·배경·카드 그림)을 Google Stitch 로 만들어 붙인다. AI가 앱을 읽고 어울리는 화풍을 제안 → 그림이 필요한 자리를 찾아 에셋 목록 제안 → 사용자가 고르면 Stitch MCP(API)로 만들고 → 정해 둔 폴더에 받고 → 잘라·투명 처리·WebP 로 줄여 → 코드의 자리에 붙인다. Stitch API 가 없으면 Stitch 에 붙여 넣을 프롬프트와 받은 그림을 둘 곳·붙일 자리를 알려 주고, 사용자가 그림을 넣으면 나머지를 한다. "에셋 만들어 줘", "아이콘 만들어 줘", "이모지 대신 그림으로", "앱 그림 넣자", "화풍 정해 줘", "스티치로 그림", "stitch assets", "app icons with Stitch" 같은 말이면 쓴다. 화면(UI) 시안·코드 변환은 이 스킬이 아니라 Stitch 공식 스킬(stitch-generate-design 등)을 쓴다.
+---
+
+# Stitch 로 앱 에셋 만들어 붙이기
+
+화면 코드는 이미 있다. 모자란 것은 **그림**이다 — 이모지로 때운 아이콘, 회색 상자로 둔 캐릭터 자리, 비어 있는 첫 화면. 이 스킬은 Stitch 를 그림 공장으로 쓴다: 한 장에 여러 개를 그리게 하고(시트), 받아서 자르고, 제자리에 붙인다.
+
+```
+1 화풍 제안 → 2 자리 찾기·에셋 제안 → 3 프롬프트 → 4 만들기(API / 손) → 5 받기 → 6 자르고 붙이기 → 7 확인
+```
+
+모든 결정은 `asset-plan.md` 한 파일에 쌓는다(틀: `templates/asset-plan.md`). 다음에 그림을 더 만들 때 같은 화풍·같은 꼬리말로 이어 쓰기 위해서다. 위치는 프로젝트에 디자인 문서 폴더가 있으면 그 안, 없으면 루트의 `design/asset-plan.md`.
+
+필요한 것: Python 3.9+ 와 Pillow(`pip install pillow`). 처음 한 번 `python <이 스킬>/scripts/assets.py selftest` 로 확인한다.
+
+## 0. 설정 확인 (처음 한 번 — 묻지 말고 찾아서 정한 뒤 한 줄로 알림)
+
+- **원본 그림 폴더**(받은 그대로 보관, 앱 빌드에 안 들어감): 기본 `design/stitch/`.
+- **앱 그림 폴더**: 프레임워크로 정한다 — Vite/React 에서 import 하는 그림 `src/assets/`, 경로로 쓰는 그림 `public/`; Next.js `public/`; Flutter `assets/images/`(+ `pubspec.yaml` 등록); 그 밖에는 기존 그림이 있는 폴더.
+- **Stitch MCP 연결**: 도구 목록에 이름에 `stitch` 가 든 MCP 도구가 있으면 「API 길」, 없으면 「손 길」(4절). 키 설정은 README. **키 값은 화면에 찍거나 파일에 쓰지 않는다.**
+- 이미 `asset-plan.md` 가 있으면 읽고 이어 간다(화풍을 다시 묻지 않음).
+
+## 1. 화풍 제안 (AI 분석 → 사용자가 고름)
+
+앱을 읽는다: README·앱 이름·대상(어린이/직장인/전문가)·주제, 색(CSS 변수·Tailwind 설정·테마 파일), 글꼴, 이미 있는 그림. 그리고 **후보 3개**를 낸다. 후보마다:
+
+- 이름 한 줄 + 왜 이 앱에 맞는지 한 줄(대상·주제·지금 색과 어떻게 어울리나)
+- 영어 **공통 꼬리말**(모든 프롬프트 끝에 붙여 화풍을 고정하는 문장) — 예: `Style: flat risograph print, 4 inks (teal, coral, mustard, navy), visible grain, thick rounded shapes, no gradients, no text.`
+- 추천 하나에 ★.
+
+예시 화풍 갈래(그대로 쓰지 말고 앱에 맞게): 리소그래프 인쇄, 3D 클레이, 종이 오림, 크레파스 그림책, 플랫 벡터, 아이소메트릭 미니어처, 픽셀 아트, 수채 스케치, 글래스(반투명) 아이콘. **남의 캐릭터·브랜드 화풍을 이름으로 부르지 않는다**(「○○ 스타일」 금지 — 특징을 말로 풀어 쓴다).
+
+사용자가 고르면 `asset-plan.md` 「화풍」에 이름·꼬리말·대표 색을 적는다.
+
+## 2. 그림이 필요한 자리 찾기 → 에셋 목록 제안
+
+코드에서 찾는다(사용자에게 묻지 않음):
+
+- 아이콘 대신 쓴 **이모지**(`grep -nP "[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]"` 를 화면 파일에), 글자 아이콘
+- **자리표시 그림**: `placeholder`, `TODO`·`FIXME` 중 그림 이야기, 회색 상자, `via.placeholder.com`·`picsum` 주소
+- **없는 파일을 가리키는 그림 경로**(`<img src`, `import … .png|.webp|.svg`, `url(`)
+- 그림이 있으면 좋은 고정 자리: 앱 아이콘·파비콘·`og:image`, 첫 화면(히어로), **빈 화면**(목록이 비었을 때), 로그인·온보딩, 404, 안내 캐릭터
+- 아이콘 세트가 이미 있는 라이브러리(lucide 등)로 충분한 작은 UI 아이콘은 **바꾸자고 하지 않는다** — 그림이 화면을 더 낫게 만드는 곳만.
+
+결과를 표로 보여 주고 고르게 한다(전부/일부/더하기):
+
+| # | 파일 이름 | 쓰는 곳(파일:줄) | 화면 크기 | 투명 | 시트 |
+|---|---|---|---|---|---|
+| 1 | `icon-home` | `src/Nav.tsx:12` (🏠) | 48px | O | A |
+
+크기·투명이 같은 것끼리 **시트 하나로 묶는다**(한 장에 3~6개). 시트 하나 = 프롬프트 하나 = 생성 한 번 → 화풍이 고르고 API 도 아낀다. 큰 배경·장면은 한 장에 하나.
+
+## 3. 프롬프트 쓰기
+
+`asset-plan.md` 「시트」에 시트마다 프롬프트를 적는다. 영어로, 아래 꼴:
+
+- **아이콘·스티커 시트(투명으로 쓸 것)**:
+  `Generate ONE image only, no app UI, no frame: a sheet of N separate illustrations in one row, evenly spaced, same size, each centered on its own area. 1) … 2) … 3) … Background everywhere outside the illustrations: solid flat magenta (#FF00FF) so it can be cut out. No text, no letters, no numbers, no logos.` + 공통 꼬리말
+- **칸 모양 그대로 쓸 아이콘(앱 타일)**: 위와 같되 `each inside its own rounded-square cream tile` 를 더하고 자르기에서 `--keep-tile`.
+- **캐릭터**: 한 장에 한 명(전신, 정면 또는 3/4), 자홍 바탕.
+- **배경·장면**: `16:9 landscape illustration, no text, no UI` + 꼬리말. 자홍 없음.
+
+규칙: 자홍(#FF00FF)은 그림 안 색으로 쓰지 않는다(분홍·보라 물건은 `deep purple`·`soft pink` 로 바꿔 말함 — 자르기가 먹어 버린다). 글자·숫자·로고·실존 브랜드·남의 캐릭터 금지.
+
+## 4. 만들기
+
+### API 길 (Stitch MCP 연결됨)
+
+1. 도구 이름으로 판을 안다: `create_project`·`generate_screen_from_text`·`get_screen`·`download_file` 이 있으면 V1, `project_list`·`conversation_send_message`·`canvas_list`·`file_get` 이 있으면 V2.
+2. 프로젝트 하나(이름 `<앱 이름> assets`)를 만들거나 `asset-plan.md` 에 적힌 것을 쓴다.
+3. 시트마다 생성: V1 `generate_screen_from_text`(`prompt` = 3절 프롬프트, `deviceType` 은 시트가 가로면 `DESKTOP`) / V2 `conversation_send_message`(`text`).
+4. 받기: V1 `get_screen`(`name: projects/{p}/screens/{s}`) → `screenshot.name` 을 `download_file` 로 → base64 `image` 를 PNG 로 저장. V2 `canvas_list` → `file_get`. **`downloadUrl` 을 curl 로 직접 받지 않는다**(인증이 붙은 JSON 이 온다).
+5. 저장: `<원본 폴더>/<날짜>_<시트>.png`. **받은 PNG 를 반드시 눈으로 본다.** Stitch 는 화면(UI) 도구라 그림 둘레에 앱 테두리·버튼·글자가 붙어 나올 때가 있다 → 그 부분만 잘라 내거나(`assets.py` 는 자홍이 아닌 덩어리를 모두 칸으로 센다), 프롬프트 앞에 `Full-bleed single image, nothing else on the canvas` 를 더해 한 번 더. 두 번 실패하면 손 길로 넘기고 그 사실을 알린다.
+
+### 손 길 (API 없음 — 여기까지는 늘 해 준다)
+
+사용자에게 **한 번에** 준다:
+
+1. 열 곳: https://stitch.withgoogle.com
+2. 시트별로 붙여 넣을 프롬프트(코드 블록, 복사하기 좋게)
+3. 받은 그림을 둘 곳과 파일 이름: `design/stitch/<날짜>_<시트>.png`
+4. 각 그림이 붙을 자리(2절 표의 「쓰는 곳」)
+5. 「다 넣었으면 '받은 그림 붙여 줘'라고 말해 주세요」
+
+## 5–6. 자르고 붙이기
+
+```
+python <이 스킬>/scripts/assets.py cut   <시트.png> <앱 그림 폴더> icon-home,icon-search,- --size 128
+python <이 스킬>/scripts/assets.py shrink <배경.png> <앱 그림 폴더>/bg-home.webp --max 1440
+```
+
+- 칸 순서는 위→아래, 왼→오. 개수가 안 맞으면 경고가 나온다 — 받은 그림을 보고 이름 순서를 맞춘다(`-` = 건너뜀).
+- **크기**: 화면 크기의 2배(레티나). 48px 아이콘 → `--size 96`, 카드 그림 → 256~320, 배경 → `--max 1440`. 앱 아이콘·파비콘은 플랫폼이 정한 크기(512·192·32 …)를 PNG 로 따로 만든다.
+- 형식은 WebP(투명 유지). 원본 PNG 는 원본 폴더에만 두고 앱 폴더에 넣지 않는다.
+- **코드에 붙인다**: 2절 표의 자리마다 이모지·자리표시를 그림으로 바꾼다. `alt`(꾸밈이면 `alt=""`), `width/height`(자리 흔들림 방지), 다크 모드가 있으면 어두운 바탕에서도 보이는지. 이모지 하나를 그림으로 바꿀 때 글자 크기·줄 맞춤이 그대로인지 본다.
+- 프로젝트에 저작권·출처 목록(CREDITS, NOTICE, 라이선스 화면)이 있으면 한 줄: `Illustrations generated with Google Stitch (<날짜>)`. AI 로 만든 그림이라는 사실은 숨기지 않는다. 생성물 이용 조건은 사용자가 Google 약관을 확인하게 알린다.
+
+## 7. 확인 (빠뜨리면 끝난 게 아니다)
+
+- 앱을 빌드·실행해 바뀐 화면을 **실제로 열어** 본다: 그림 깨짐, 남은 자홍 테두리(분홍 실선), 잘린 칸, 늘어진 비율, 다크 모드.
+- 보고: 만든 에셋 표(채움/남음), 원본 위치, 바뀐 코드 자리, 확인한 화면, 다음에 만들 것. `asset-plan.md` 표의 상태 칸을 갱신.
+- 커밋·배포는 사용자가 말할 때만.
