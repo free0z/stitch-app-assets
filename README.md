@@ -59,7 +59,7 @@ python ~/.claude/skills/stitch-app-assets/scripts/assets.py selftest   # → sel
    ```
    다른 에이전트는 같은 주소·헤더로 HTTP MCP 서버를 등록합니다.
    에이전트를 다시 열고 `claude mcp list` 에서 `stitch … Connected` 확인.
-5. 한도: Stitch 는 무료이고 하루 한도가 있습니다(매일 GMT 자정 = 한국 오전 9시에 풀린다고 알려짐, 남은 양은 Stitch 설정 화면). 한도에 닿으면 오류 없이 빈 그림이 옵니다 — `pipeline.py make` 를 다음 날 다시 돌리면 빠진 것만 만듭니다.
+5. 한도: Stitch 는 무료이고 하루 한도가 있습니다(언제 풀리는지는 확인 못 함 — 남은 양은 Stitch 설정 화면). 한도에 닿으면 오류 없이 빈 그림이 옵니다 — 시간을 두고 `pipeline.py make` 를 다시 돌리면 빠진 것만 만듭니다. 한 번에 수십 장을 만들 계획이면 며칠로 나누세요.
 
 ## 쓰는 말
 

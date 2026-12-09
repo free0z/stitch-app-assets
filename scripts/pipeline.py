@@ -195,6 +195,7 @@ def cmd_cut(cfg):
         path = os.path.join(cfg['out_dir'], x['file'] + '.webp')
         for n in x.get('names') or [x['file']]:
             manifest[n] = os.path.relpath(path, os.path.dirname(os.path.abspath(cfg['_path']))).replace('\\', '/')
+    os.makedirs(cfg['out_dir'], exist_ok=True)  # 그림이 하나도 없어도 빈 manifest 를 남김(앱은 이모지 그대로)
     mf = os.path.join(cfg['out_dir'], 'manifest.json')
     json.dump(manifest, open(mf, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     names = [n for x in cfg['items'] for n in (x.get('names') or [x['file']])]
@@ -223,7 +224,7 @@ def cmd_check(cfg=None):
         ok = False; print('[X] Stitch 연결 실패:', str(e)[:200])
     if cfg:
         print(f'아직 없는 그림 {len(missing(cfg))}/{len(cfg["items"])}개')
-    print('한도: 하루 단위, 매일 GMT 자정(한국 오전 9시)에 풀린다고 알려짐 — 남은 양은 Stitch 웹 설정 화면에서.')
+    print('한도: 하루 한도가 있다고 알려짐(풀리는 시각은 확인 못 함 — 2026-12-09 한국 오전 9시 넘어서도 그림 0개). 남은 양은 Stitch 웹 설정 화면에서.')
     return ok
 
 
